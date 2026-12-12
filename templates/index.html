@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Журнал успеваемости</title>
+
+    <style>
+        /* Общие стили */
+        body {
+            max-width: 1140px;
+            margin: 30px auto;
+            padding: 0 16px;
+            font: 16px Arial, sans-serif;
+            color: #233750;
+            background: #f5f7fa;
+        }
+
+        h1 { font-size: 26px; }
+        h2 { font-size: 21px; margin-top: 32px; }
+        a { color: #185b98; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        /* Журнал и статистика */
+        .table-wrap { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 13px 10px;
+            text-align: left;
+            border: 1px solid #d5deea;
+        }
+
+        th { background: #e6eef7; }
+        .actions { white-space: nowrap; }
+
+        /* Форма ввода и кнопки */
+        .editor {
+            max-width: 540px;
+            margin: auto;
+            padding: 20px;
+            background: white;
+        }
+
+        input {
+            display: block;
+            box-sizing: border-box;
+            width: 100%;
+            margin: 5px 0 14px;
+            padding: 8px;
+            font: inherit;
+        }
+
+        button {
+            padding: 8px;
+            font: inherit;
+            cursor: pointer;
+            border: none;
+            color: white;
+            background: #215e99;
+        }
+
+        .delete {
+            padding: 0 0 0 10px;
+            color: #a42525;
+            background: none;
+        }
+    </style>
+</head>
+<body>
+<main>
+    {% if error %}
+        <p role="alert">{{ error }}</p>
+        <a href="/">Вернуться в журнал</a>
+
+    {% elif data is defined %}
+        {# Одна форма для добавления и редактирования #}
+        <section class="editor">
+            <h1>{{ 'Изменение записи № ' ~ number if number else 'Новая запись' }}</h1>
+
+            <form method="post">
+                {% for field in keys %}
+                    <label for="{{ field }}">{{ fields[field] }}</label>
+                    {% set value = data.get(field, '') %}
+
+                    {% if field in limits %}
+                        <input type="number" id="{{ field }}" name="{{ field }}"
+                               min="{{ limits[field][0] }}" max="{{ limits[field][1] }}"
+                               value="{{ value }}" required>
+                    {% else %}
+                        <input type="text" id="{{ field }}" name="{{ field }}"
+                               maxlength="100" value="{{ value }}" required>
+                    {% endif %}
+                {% endfor %}
+
+                <button type="submit">Сохранить</button>
+                <a href="/">Отмена</a>
+            </form>
+        </section>
+
+    {% else %}
+        <header>
+            <h1>Журнал успеваемости</h1>
+            <a href="/docs/">Документация API ↗</a>
+        </header>
+
+        <p><a href="/add">+ Добавить запись</a></p>
+        <p>Нажмите на заголовок столбца для сортировки. Повторный клик меняет порядок.</p>
+
+        {# Список результатов и сортировка #}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        {% for field, title in fields.items() %}
+                            {% set active = key == field %}
+                            {% set desc = active and order == 'asc' %}
+                            {% set direction = 'desc' if desc else 'asc' %}
+                            <th>
+                                <a href="{{ url_for('index', sort=field, order=direction) }}">
+                                    {{ title }}
+                                    {% if active %}{{ '↑' if order == 'asc' else '↓' }}{% endif %}
+                                </a>
+                            </th>
+                        {% endfor %}
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            {% for field in fields %}
+                                <td>{{ row[field] }}</td>
+                            {% endfor %}
+                            <td class="actions">
+                                <form method="post" action="/delete/{{ row.id }}"
+                                      onsubmit="return confirm('Удалить запись № {{ row.id }}?')">
+                                    <a href="/edit/{{ row.id }}">Изменить</a>
+                                    <button class="delete" type="submit">Удалить</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="8">Записей пока нет</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {# Статистика по числовым полям #}
+        <h2>Статистика по журналу</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Поле</th>
+                        <th>Минимум</th>
+                        <th>Максимум</th>
+                        <th>Среднее</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for field, values in stats.items() %}
+                        <tr>
+                            <td>{{ fields[field] }}</td>
+                            {% for key in ['minimum', 'maximum', 'average'] %}
+                                {% set value = values[key] %}
+                                <td>
+                                    {% if value is none %}
+                                        —
+                                    {% else %}
+                                        {{ value | round(2) | string | replace('.', ',') }}
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</main>
+</body>
+</html>
