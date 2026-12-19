@@ -69,24 +69,53 @@ def first(rows):
     return rows[0]
 
 
+def validate(data):
+    for key, value in data.items():
+        if key in limits:
+            low, high = limits[key]
+
+            if type(value) is not int or not low <= value <= high:
+                abort(400, f"{fields[key]} — целое число от {low} до {high}")
+        else:
+            if not isinstance(value, str) or not 1 <= len(value.strip()) <= 100:
+                abort(400, fields[key] + " — от 1 до 100 символов")
+
+            data[key] = value.strip()
+
+
+def patch(number, data):
+    if not isinstance(data, dict) or not data:
+        abort(400, "Передайте хотя бы одно поле записи")
+
+    if not set(data).issubset(columns):
+        abort(400, "Нельзя менять ID или добавлять неизвестные поля")
+
+    validate(data)
+
+    # Формируем запрос только для переданных полей.
+    keys = [key for key in columns if key in data]
+    changes = ", ".join(key + "=?" for key in keys)
+    values = [data[key] for key in keys]
+
+    sql = f"UPDATE students SET {changes} WHERE id=? RETURNING *"
+
+    return first(query(sql, values + [number]))
+
+
 def save(data, number=None):
     if not isinstance(data, dict) or set(data) != set(columns):
         abort(400, "Нужно заполнить шесть полей без ID")
-    for key in ("name", "group_name", "subject"):
-        if not isinstance(data[key], str) or not 1 <= len(data[key].strip()) <= 100:
-            abort(400, fields[key] + " — от 1 до 100 символов")
-        data[key] = data[key].strip()
-    for key, (low, high) in limits.items():
-        if type(data[key]) is not int or not low <= data[key] <= high:
-            abort(400, f"{fields[key]} — целое число от {low} до {high}")
 
-    # RETURNING сразу возвращает добавленную или изменённую строку.
+    validate(data)
+
     if number is None:
         return query("""INSERT INTO students
             (name, group_name, subject, semester, hours, grade)
             VALUES (:name, :group_name, :subject, :semester, :hours, :grade)
             RETURNING *""", data)[0]
+
     data["id"] = number
+
     return first(query("""UPDATE students SET name=:name, group_name=:group_name,
         subject=:subject, semester=:semester, hours=:hours, grade=:grade
         WHERE id=:id RETURNING *""", data))

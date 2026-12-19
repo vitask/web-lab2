@@ -1,3 +1,6 @@
+import hashlib
+import re
+
 from flask import Flask, jsonify, redirect, render_template, request
 from flasgger import Swagger, swag_from
 
@@ -5,10 +8,38 @@ import utils
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
+
+VERIFY_TOKEN = 'TUSUR-SKALENKO-20261215-775ED887'
+
 app.config["SWAGGER"] = {"specs_route": "/docs/", "uiversion": 3}
 Swagger(app, template={"info": {"title": "Журнал успеваемости", "version": "1.0"}})
 
 utils.init_db()
+
+
+def normalize_text(text: str) -> str:
+    lines = [line.strip() for line in text.split('\n')]
+    lines = [line for line in lines if line]
+    lines = [re.sub(r'\s+', ' ', line) for line in lines]
+
+    return '\n'.join(lines)
+
+
+@app.after_request
+def add_verify_hash(response):
+    if (request.method == 'GET'
+            and re.match(r'^/api/students/[^/]+$', request.path)
+            and request.endpoint == 'get_one'
+            and response.status_code == 200):
+        body = response.get_data(as_text=True)
+        normalized = normalize_text(body)
+
+        response.headers['X-Verify-Hash'] = hashlib.sha256(
+            normalized.encode('utf-8')
+        ).hexdigest()
+
+    return response
+
 
 # Пример для POST и PUT в Swagger UI.
 example = {"name": "Соколова Мария Олеговна", "group_name": "ИТ-23",
@@ -103,6 +134,28 @@ def get_one(number):
 def update(number):
     """Изменить все поля записи"""
     return utils.save(request.get_json(silent=True), number)
+
+
+@app.patch(item)
+@swag_from({
+    "parameters": [number_param, {
+        "name": "changes",
+        "in": "body",
+        "required": True,
+        "schema": {
+            "type": "object",
+            "example": {"grade": 5}
+        }
+    }],
+    "responses": {
+        200: {"description": "Обновлённая запись"},
+        400: {"description": "Неверные поля или значения"},
+        404: {"description": "Запись не найдена"}
+    }
+})
+def patch_student(number):
+    """Изменить отдельные поля записи"""
+    return utils.patch(number, request.get_json(silent=True))
 
 
 @app.delete(item)
