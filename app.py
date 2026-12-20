@@ -9,7 +9,7 @@ import utils
 app = Flask(__name__)
 app.json.ensure_ascii = False
 
-VERIFY_TOKEN = 'TUSUR-SKALENKO-20261215-775ED887'
+VERIFY_TOKEN = 'TUSUR-SKALENKO-20261220-6AEADF57'
 
 app.config["SWAGGER"] = {"specs_route": "/docs/", "uiversion": 3}
 Swagger(app, template={"info": {"title": "Журнал успеваемости", "version": "1.0"}})
@@ -28,9 +28,9 @@ def normalize_text(text: str) -> str:
 @app.after_request
 def add_verify_hash(response):
     if (request.method == 'GET'
-            and re.match(r'^/api/students/[^/]+$', request.path)
-            and request.endpoint == 'get_one'
-            and response.status_code == 200):
+            and request.path.startswith('/api/')
+            and response.status_code == 200
+            and VERIFY_TOKEN in response.get_data(as_text=True)):
         body = response.get_data(as_text=True)
         normalized = normalize_text(body)
 
